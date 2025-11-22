@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Transaction Inspector</title>
+    <link rel="stylesheet" href="/static/styles.css">
+    <!-- Socket.IO Client Library -->
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js" integrity="sha384-/KNQL8Nu5gCHLqwqfQjA689Hhoqgi2S84SNUxC3roTe4EhJ9AfLkp8QiQcU8AMzI" crossorigin="anonymous"></script>
+</head>
+<body>
+    <!-- Header Section -->
+    <header class="header">
+        <div class="header-content">
+            <h1 class="header-title">Live Transaction Inspector</h1>
+            <div class="connection-status">
+                <span class="status-indicator" id="statusIndicator"></span>
+                <span class="status-text" id="connection-status">Connecting...</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main-content">
+        <!-- Filter Controls Section -->
+        <section class="filter-controls">
+            <div class="filter-group">
+                <label for="searchInput" class="filter-label">Search</label>
+                <input 
+                    type="text" 
+                    id="searchInput" 
+                    class="filter-input" 
+                    placeholder="Search transactions..."
+                    aria-label="Search transactions"
+                >
+            </div>
+
+            <div class="filter-group">
+                <label for="sourceTypeFilter" class="filter-label">Source Type</label>
+                <select id="sourceTypeFilter" class="filter-select" aria-label="Filter by source type">
+                    <option value="">All Sources</option>
+                    <option value="twitch_chat">Twitch Chat</option>
+                    <option value="manual">Manual</option>
+                    <option value="api">API</option>
+                </select>
+            </div>
+
+            <div class="filter-group">
+                <label for="dateRangeStart" class="filter-label">Date Range</label>
+                <div class="date-range-inputs">
+                    <input 
+                        type="datetime-local" 
+                        id="dateRangeStart" 
+                        class="filter-input date-input"
+                        aria-label="Start date"
+                    >
+                    <span class="date-separator">to</span>
+                    <input 
+                        type="datetime-local" 
+                        id="dateRangeEnd" 
+                        class="filter-input date-input"
+                        aria-label="End date"
+                    >
+                </div>
+            </div>
+
+            <div class="filter-actions">
+                <button id="clearFiltersBtn" class="btn btn-secondary">Clear Filters</button>
+            </div>
+        </section>
+
+        <!-- Transaction List Container -->
+        <section class="transaction-list-section">
+            <div class="transaction-list-header">
+                <h2>Recent Transactions</h2>
+                <span class="transaction-count" id="transactionCount">0 transactions</span>
+            </div>
+
+            <div class="transaction-list-container" id="transactionListContainer">
+                <!-- Transaction items will be dynamically inserted here -->
+                <div class="empty-state" id="emptyState">
+                    <p>No transactions to display</p>
+                    <p class="empty-state-subtitle">Transactions will appear here as they are processed</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Memory Widget Container -->
+        <section class="memory-widget-section">
+            <div id="memoryWidgetContainer">
+                <!-- Memory Widget will be dynamically inserted here -->
+            </div>
+        </section>
+    </main>
+
+    <!-- Transaction Detail Template (Hidden, used for cloning) -->
+    <template id="transactionItemTemplate">
+        <article class="transaction-item" data-transaction-id="">
+            <!-- Collapsed View -->
+            <div class="transaction-summary">
+                <div class="transaction-summary-header">
+                    <span class="transaction-id"></span>
+                    <span class="transaction-status"></span>
+                    <span class="transaction-timestamp"></span>
+                </div>
+                <div class="transaction-summary-content">
+                    <div class="transaction-summary-field">
+                        <span class="field-label">Source:</span>
+                        <span class="field-value transaction-source"></span>
+                    </div>
+                    <div class="transaction-summary-field">
+                        <span class="field-label">User:</span>
+                        <span class="field-value transaction-user"></span>
+                    </div>
+                    <div class="transaction-summary-field">
+                        <span class="field-label">Message:</span>
+                        <span class="field-value transaction-message"></span>
+                    </div>
+                    <div class="transaction-summary-field">
+                        <span class="field-label">Duration:</span>
+                        <span class="field-value transaction-duration"></span>
+                    </div>
+                </div>
+                <button class="expand-toggle" aria-label="Expand transaction details">
+                    <span class="expand-icon">▼</span>
+                </button>
+            </div>
+
+            <!-- Expanded View (Hidden by default) -->
+            <div class="transaction-details" hidden>
+                <!-- 1. Inbound Trigger Section -->
+                <section class="detail-section">
+                    <h3 class="section-title">Inbound Trigger</h3>
+                    <div class="section-content">
+                        <div class="detail-field">
+                            <span class="detail-label">Source:</span>
+                            <span class="detail-value" data-field="trigger-source"></span>
+                        </div>
+                        <div class="detail-field">
+                            <span class="detail-label">User:</span>
+                            <span class="detail-value" data-field="trigger-user"></span>
+                        </div>
+                        <div class="detail-field">
+                            <span class="detail-label">Message:</span>
+                            <span class="detail-value" data-field="trigger-message"></span>
+                        </div>
+                        <div class="detail-field">
+                            <span class="detail-label">Timestamp:</span>
+                            <span class="detail-value" data-field="trigger-timestamp"></span>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 2. Prompt Assembly Section -->
+                <section class="detail-section">
+                    <h3 class="section-title">Prompt Assembly</h3>
+                    <div class="section-content">
+                        <div class="detail-field">
+                            <span class="detail-label">System Prompt:</span>
+                            <pre class="detail-value code-block" data-field="system-prompt"></pre>
+                        </div>
+                        <div class="detail-field">
+                            <span class="detail-label">User Input:</span>
+                            <pre class="detail-value code-block" data-field="user-input"></pre>
+                        </div>
+                        <div class="detail-field">
+                            <span class="detail-label">Final Prompt:</span>
+                            <pre class="detail-value code-block" data-field="final-prompt"></pre>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 3. AI Response Section -->
+                <section class="detail-section">
+                    <h3 class="section-title">AI Response</h3>
+                    <div class="section-content">
+                        <div class="detail-field">
+                            <span class="detail-label">Model:</span>
+                            <span class="detail-value" data-field="ai-model"></span>
+                        </div>
+                        <div class="detail-field">
+                            <span class="detail-label">Raw Response:</span>
+                            <pre class="detail-value code-block" data-field="ai-response-raw"></pre>
+                        </div>
+                        <div class="detail-field error-field" data-field="ai-error-container" hidden>
+                            <span class="detail-label">Error:</span>
+                            <span class="detail-value error-message" data-field="ai-error"></span>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 4. Outbound Action Section -->
+                <section class="detail-section">
+                    <h3 class="section-title">Outbound Action</h3>
+                    <div class="section-content">
+                        <div class="detail-field">
+                            <span class="detail-label">Formatted Message:</span>
+                            <pre class="detail-value code-block" data-field="outbound-message"></pre>
+                        </div>
+                        <div class="detail-field">
+                            <span class="detail-label">Destination:</span>
+                            <span class="detail-value" data-field="outbound-destination"></span>
+                        </div>
+                        <div class="detail-field">
+                            <span class="detail-label">Confirmed:</span>
+                            <span class="detail-value" data-field="outbound-confirmed"></span>
+                        </div>
+                        <div class="detail-field error-field" data-field="outbound-error-container" hidden>
+                            <span class="detail-label">Error:</span>
+                            <span class="detail-value error-message" data-field="outbound-error"></span>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 5. Metadata Section -->
+                <section class="detail-section">
+                    <h3 class="section-title">Metadata</h3>
+                    <div class="section-content">
+                        <div class="detail-field">
+                            <span class="detail-label">Transaction ID:</span>
+                            <span class="detail-value" data-field="transaction-id"></span>
+                        </div>
+                        <div class="detail-field">
+                            <span class="detail-label">Created At:</span>
+                            <span class="detail-value" data-field="created-at"></span>
+                        </div>
+                        <div class="detail-field">
+                            <span class="detail-label">Completed At:</span>
+                            <span class="detail-value" data-field="completed-at"></span>
+                        </div>
+                        <div class="detail-field">
+                            <span class="detail-label">Processing Duration:</span>
+                            <span class="detail-value" data-field="processing-duration"></span>
+                        </div>
+                        <div class="detail-field">
+                            <span class="detail-label">Status:</span>
+                            <span class="detail-value" data-field="status"></span>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </article>
+    </template>
+
+    <!-- JavaScript Modules -->
+    <script type="module" src="/static/js/utils.js"></script>
+    <script type="module" src="/static/js/websocket.js"></script>
+    <script type="module" src="/static/js/transaction-detail.js"></script>
+    <script type="module" src="/static/js/transaction-list.js"></script>
+    <script type="module" src="/static/js/filters.js"></script>
+    <script type="module" src="/static/js/memory-widget.js"></script>
+    <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>
